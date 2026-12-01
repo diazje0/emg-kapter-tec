@@ -239,12 +239,14 @@ def analizar_musculo(musculo, rep, con, ej, p: Parametros = Parametros()):
                         MDF_Hz=f.mean(), latencia_ms=lat)
             filas.append(fila)
         R.contracciones += filas
+        if not filas:
+            R.avisos.append(f"{musculo} · {mom}: no se detectaron contracciones (revisa la señal o el umbral).")
         F = {kk: np.array([f[kk] for f in filas]) for kk in ("RMS_uV", "RMS_max_uV", "MDF_Hz", "t_activacion_s", "latencia_ms")}
         sd = lambda v: float(np.std(v, ddof=1)) if len(v) > 1 else np.nan
         R.resumen.append(dict(
             momento=mom, RMS_reposo_uV=rRep.mean(),
             RMS_contr_uV=F["RMS_uV"].mean(), RMS_contr_DE=sd(F["RMS_uV"]),
-            amplitud_max_uV=F["RMS_max_uV"].max(),
+            amplitud_max_uV=F["RMS_max_uV"].max() if len(filas) else np.nan,
             MDF_Hz=F["MDF_Hz"].mean(), MDF_DE=sd(F["MDF_Hz"]),
             t_activacion_s=F["t_activacion_s"].mean(), t_activacion_DE=sd(F["t_activacion_s"]),
             latencia_ms=np.nanmean(F["latencia_ms"]) if np.isfinite(F["latencia_ms"]).any() else np.nan))
