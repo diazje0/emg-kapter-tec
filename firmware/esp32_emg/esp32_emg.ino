@@ -18,10 +18,17 @@
      Usar solo pines ADC1 (32–39): los ADC2 no funcionan bien junto con el Bluetooth/WiFi.
      Arduino IDE: placa "ESP32 Dev Module", Upload Speed 921600.
 
-  ---------------- ESP32-C3 (SuperMini, DevKitM) ----------------
-        TFL -> GPIO 0 · aductor -> GPIO 1 · buzzer -> GPIO 10
-     Rango útil del ADC: ~0 a ~2.5 V (centrar la salida en ~1.25 V).
-     Arduino IDE: placa "ESP32C3 Dev Module", USB CDC On Boot: "Enabled".
+  ---------------- ESP32-C3 SuperMini (USB-C nativo) ----------------
+        Salida canal TFL      -> pin 0  (GPIO 0, ADC1)
+        Salida canal aductor  -> pin 1  (GPIO 1, ADC1)
+        Buzzer activo 3.3 V   -> pin 10 (+) y GND (-)
+        Tierra del circuito   -> GND (tierra común obligatoria)
+     No usar los pines 2, 8 y 9 (arranque; el 8 tiene el LED y el 9 es el botón BOOT).
+     Rango útil del ADC: ~0 a ~2.5 V. Revisar que la señal no pase de 2.5 V en una contracción fuerte.
+     Se conecta y programa por el mismo cable USB-C (debe ser cable de datos).
+     Arduino IDE: placa "ESP32C3 Dev Module" (o "Nologo ESP32C3 Super Mini"), USB CDC On Boot: "Enabled".
+     Si no sube o no aparece el puerto: mantener BOOT, presionar y soltar RESET, soltar BOOT y volver a subir;
+     al terminar, presionar RESET.
 
   BLUETOOTH (solo ESP32 DevKit; la C3 no tiene Bluetooth clásico):
      La placa aparece como "EMG_KapterTEC". Emparejarla en Windows y usar en la app el
@@ -35,6 +42,9 @@
 #define USAR_BLUETOOTH 1
 
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
+  #if !ARDUINO_USB_CDC_ON_BOOT
+    #warning "ESP32-C3: activa Tools > USB CDC On Boot > Enabled o no llegaran datos por el USB-C"
+  #endif
   const int PIN_TFL = 0, PIN_ADUCTOR = 1, PIN_BUZZER = 10;
   const char *PLACA = "ESP32-C3";
 #else
@@ -87,6 +97,9 @@ void procesarComando(char c) {
 void setup() {
   Serial.setTxBufferSize(4096);
   Serial.begin(BAUDIOS);
+#if defined(CONFIG_IDF_TARGET_ESP32C3) && ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxTimeoutMs(0);   // USB nativo: si la app no está leyendo, no se traba el muestreo
+#endif
   pinMode(PIN_BUZZER, OUTPUT);
   digitalWrite(PIN_BUZZER, LOW);
   analogReadResolution(12);
