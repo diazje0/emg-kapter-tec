@@ -19,8 +19,8 @@
      Arduino IDE: placa "ESP32 Dev Module", Upload Speed 921600.
 
   ---------------- ESP32-C3 SuperMini (USB-C nativo) ----------------
-        Salida canal TFL      -> pin 0  (GPIO 0, ADC1)
-        Salida canal aductor  -> pin 1  (GPIO 1, ADC1)
+        Salida canal TFL      -> pin 1  (GPIO 1, ADC1)
+        Salida canal aductor  -> pin 0  (GPIO 0, ADC1)
         Buzzer activo 3.3 V   -> pin 10 (+) y GND (-)
         Tierra del circuito   -> GND (tierra común obligatoria)
      No usar los pines 2, 8 y 9 (arranque; el 8 tiene el LED y el 9 es el botón BOOT).
@@ -53,7 +53,7 @@
   #if !ARDUINO_USB_CDC_ON_BOOT
     #warning "ESP32-C3: activa Tools > USB CDC On Boot > Enabled o no llegaran datos por el USB-C"
   #endif
-  const int PIN_TFL = 0, PIN_ADUCTOR = 1, PIN_BUZZER = 10;
+  const int PIN_TFL = 1, PIN_ADUCTOR = 0, PIN_BUZZER = 10;
   const char *PLACA = "ESP32-C3";
   #if USAR_BLUETOOTH
     #include <BLEDevice.h>

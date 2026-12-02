@@ -88,8 +88,8 @@ Firmware en [`firmware/esp32_emg/esp32_emg.ino`](firmware/esp32_emg/esp32_emg.in
 
 | Señal | ESP32 DevKit | ESP32-C3 SuperMini |
 |---|---|---|
-| Salida canal TFL | GPIO 34 (ADC1) | GPIO 0 |
-| Salida canal aductor | GPIO 35 (ADC1) | GPIO 1 |
+| Salida canal TFL | GPIO 34 (ADC1) | GPIO 1 |
+| Salida canal aductor | GPIO 35 (ADC1) | GPIO 0 |
 | Buzzer activo 3.3 V | GPIO 25 | GPIO 10 |
 | GND | GND2 (lado de salida del ISO124) | igual |
 | Rango útil del ADC | ~0.15–3.1 V | ~0–2.5 V |
