@@ -5,7 +5,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
-from emg.envivo import Receptor, ReceptorSerie, Simulador
+from emg.envivo import Receptor, ReceptorBLE, ReceptorSerie, Simulador
 
 TOMAS = ["1_reposo", "1_contracciones", "ejercicio", "2_reposo", "2_contracciones", "3_reposo", "3_contracciones"]
 DUR_DEF = {"reposo": 30, "contracciones": 26, "ejercicio": 60}   # segundos desde el primer pitido
@@ -15,20 +15,23 @@ CARPETA = Path(__file__).resolve().parent.parent / "registros"
 
 st.title(":material/sensors: Señal en vivo (ESP32)")
 st.caption("Funciona cuando la app corre en **tu computadora** (`streamlit run app.py`), con la ESP32 conectada por USB "
-           "o por Bluetooth (en ambos casos aparece como un puerto COM en Windows).")
+           "(puerto COM) o por Bluetooth: la DevKit crea un puerto COM; la **C3 usa Bluetooth BLE** y no necesita puerto.")
 
 rx: Receptor | None = st.session_state.get("rx")
 
 # ------------------------------------------------------------------ conexión
 with st.sidebar:
     st.header(":material/usb: Conexión")
-    modo = st.radio("Fuente", ["ESP32 (USB o Bluetooth)", "Simulador (sin hardware)"],
-                    help="Por Bluetooth: empareja **EMG_KapterTEC** en Windows y elige aquí el puerto COM *saliente* que creó.")
+    modo = st.radio("Fuente", ["ESP32 (USB o Bluetooth)", "ESP32-C3 por Bluetooth (BLE)", "Simulador (sin hardware)"],
+                    help="USB o Bluetooth de la DevKit: elige el puerto COM (por Bluetooth, el COM *saliente* que crea Windows al emparejar). "
+                         "**ESP32-C3 por Bluetooth (BLE)**: no se empareja ni hay puerto; enciende la placa y presiona Conectar "
+                         "(la primera vez: `pip install bleak`).")
+    es_ble = "BLE" in modo
     placa = st.selectbox("Placa", ["ESP32 DevKit (convencional)", "ESP32-C3 SuperMini"], index=1,
                          help="Solo cambia el límite de saturación del aviso: ~3.1 V en la ESP32 DevKit, ~2.5 V en la C3.")
     st.session_state["lim_adc"], st.session_state["lim_min"] = (3050, 160) if placa.startswith("ESP32 DevKit") else (2450, 20)
     puerto = None
-    if modo.startswith("ESP32"):
+    if modo.startswith("ESP32") and not es_ble:
         try:
             from serial.tools import list_ports
             puertos = [p.device for p in list_ports.comports()]
@@ -46,6 +49,8 @@ with st.sidebar:
     if c1.button("Conectar", type="primary", disabled=bool(rx and rx.activo), use_container_width=True):
         if modo.startswith("Simulador"):
             rx = Simulador()
+        elif es_ble:
+            rx = ReceptorBLE()
         elif puerto and not puerto.startswith("("):
             rx = ReceptorSerie(puerto, baudios)
         else:
@@ -142,6 +147,8 @@ def vista():
     elif rx.armado:
         st.info(f"**{rx.toma} lista.** Presiona **Pitido** para empezar a grabar ({rx.duracion} s).", icon=":material/hourglass_top:")
     estado = ":blue[:material/wifi_tethering: recibiendo]" if rx.activo else ":gray[:material/link_off: desconectado]"
+    if rx.activo and getattr(rx, "estado", "conectado") != "conectado":
+        estado = f":orange[:material/bluetooth_searching: Bluetooth: {rx.estado}]"
     st.markdown(f"**{estado}** · muestras recibidas: {rx.muestras:,}")
     if len(d) < 10:
         st.caption("Esperando datos…")

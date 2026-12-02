@@ -1,4 +1,4 @@
-"""Recepción en vivo desde la ESP32 (DevKit o C3, por USB) y simulador.
+"""Recepción en vivo desde la ESP32 (DevKit o C3, por USB; C3 también por Bluetooth BLE) y simulador.
 
 Protocolo (ver firmware/esp32_emg/esp32_emg.ino):
   ESP32 -> PC : líneas "t_us,tfl_mV,aductor_mV,marca"
@@ -6,6 +6,7 @@ Protocolo (ver firmware/esp32_emg/esp32_emg.ino):
 """
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections import deque
@@ -167,6 +168,92 @@ class ReceptorSerie(Receptor):
     def marcar(self):
         if self.ser and self.ser.is_open:
             self.ser.write(b"B")
+
+
+BLE_NOMBRE = "EMG_KapterTEC"
+BLE_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"     # PC -> placa (S/P/B)
+BLE_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"     # placa -> PC (datos)
+
+
+def decodificar_paquete_ble(data: bytes, dt_us: float = 500.0):
+    """[n][t0 uint32] + n x [tfl|marca<<15 uint16][aductor uint16] -> lista de (t_us, tfl, aductor, marca)."""
+    if len(data) < 9:
+        return []
+    t0 = int.from_bytes(data[1:5], "little")
+    n = min(data[0], (len(data) - 5) // 4)          # si la notificación llegó recortada, usa lo que haya
+    a = np.frombuffer(bytes(data[5:5 + 4 * n]), dtype="<u2").reshape(-1, 2)
+    marca = (a[:, 0] >> 15).astype(int)
+    tfl = (a[:, 0] & 0x0FFF).astype(float)
+    adu = a[:, 1].astype(float)
+    t = t0 + dt_us * np.arange(n)
+    return list(zip(t.tolist(), tfl.tolist(), adu.tolist(), marca.tolist()))
+
+
+class ReceptorBLE(Receptor):
+    """ESP32-C3 por Bluetooth Low Energy (no crea puerto COM). Requiere `pip install bleak`."""
+
+    def __init__(self, nombre=BLE_NOMBRE, **kw):
+        super().__init__(**kw)
+        self.nombre = nombre
+        self.estado = "buscando…"
+        self._pitido = False
+        self._t_ext = 0                                 # para desenrollar micros() (uint32)
+        self._t_ult = None
+
+    def marcar(self):
+        self._pitido = True
+
+    def _al_notificar(self, _car, data: bytearray):
+        filas = decodificar_paquete_ble(data)
+        if not filas:
+            return
+        if self._t_ult is not None and filas[0][0] + self._t_ext < self._t_ult - 2**31:
+            self._t_ext += 2**32
+        filas = [(t + self._t_ext, a, b, m) for t, a, b, m in filas]
+        self._t_ult = filas[-1][0]
+        self._agregar_varios(filas)
+
+    async def _principal(self):
+        from bleak import BleakClient, BleakScanner
+        dev = await BleakScanner.find_device_by_name(self.nombre, timeout=12.0)
+        if dev is None:
+            raise RuntimeError(f"No se encontró «{self.nombre}». Revisa que la placa esté encendida, "
+                               "con el firmware nuevo, y que el Bluetooth de la computadora esté activado.")
+        self.estado = "conectando…"
+        async with BleakClient(dev, timeout=15.0) as cli:
+            await cli.start_notify(BLE_TX, self._al_notificar)
+            await cli.write_gatt_char(BLE_RX, b"S", response=False)
+            self.estado = "conectado"
+            ultimo_s = time.time()
+            while self.activo and cli.is_connected:
+                if self._pitido:
+                    self._pitido = False
+                    await cli.write_gatt_char(BLE_RX, b"B", response=False)
+                if self.muestras == 0 and time.time() - ultimo_s > 2:
+                    await cli.write_gatt_char(BLE_RX, b"S", response=False)
+                    ultimo_s = time.time()
+                await asyncio.sleep(0.02)
+            if cli.is_connected:
+                try:
+                    await cli.write_gatt_char(BLE_RX, b"P", response=False)
+                except Exception:
+                    pass
+            elif self.activo:
+                raise RuntimeError("Se perdió la conexión Bluetooth con la placa.")
+
+    def _bucle(self):
+        try:
+            import bleak  # noqa: F401
+        except ImportError:
+            self.error = "Falta la librería de Bluetooth: en la terminal corre  pip install bleak  y reinicia la app."
+            self.activo = False
+            return
+        try:
+            asyncio.run(self._principal())
+        except Exception as e:
+            self.error = str(e) or type(e).__name__
+        finally:
+            self.activo = False
 
 
 class Simulador(Receptor):

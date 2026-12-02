@@ -98,7 +98,8 @@ Firmware en [`firmware/esp32_emg/esp32_emg.ino`](firmware/esp32_emg/esp32_emg.in
 
 **ESP32-C3 SuperMini:** no usar los pines 2, 8 y 9 (arranque). Si no sube el programa o no aparece el puerto: mantener
 **BOOT**, presionar y soltar **RESET**, soltar **BOOT** y volver a subir; al terminar, presionar **RESET**. La C3 no
-tiene Bluetooth clásico: se usa solo por USB. Revisen que la salida del circuito no pase de 2.5 V en una contracción fuerte.
+tiene Bluetooth clásico: usa **Bluetooth Low Energy**. No se empareja en Windows ni crea puerto COM; en la app elige
+**ESP32-C3 por Bluetooth (BLE)** y presiona Conectar (la primera vez: `pip install bleak`). El USB sigue funcionando igual. Revisen que la salida del circuito no pase de 2.5 V en una contracción fuerte.
 
 Muestrea 2 canales a 2 kHz y envía por USB a 921 600 baudios y, en la DevKit, también por **Bluetooth** (`EMG_KapterTEC`; emparejar en Windows y usar en la app el puerto COM *saliente*). Si al compilar sale *Sketch too big*: **Tools → Partition Scheme → Huge APP**. Comandos: `S` iniciar, `P` pausar, `B` pitido + marca.
 Para probar sin la app: Monitor serie a 921600, enviar `S`; deben aparecer líneas como `123456,1650,1648,0`.
